@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MALLVERSE 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#142238;color:white;font:14px Arial;overflow:hidden}
+canvas{width:100vw;height:100vh;display:block;touch-action:none}
+header,footer{position:fixed;left:0;right:0;padding:12px;display:flex;gap:7px;flex-wrap:wrap;align-items:center;background:#142238db}
+header{top:0}
+footer{bottom:0}
+strong{color:#8fffe0;font-size:19px;margin-right:auto}
+button{background:#263c53;color:white;border:1px solid #7694a8;border-radius:8px;padding:9px;cursor:pointer;touch-action:none}
+button:active{background:#387f81}
+#status{position:fixed;top:85px;left:12px;background:#142238cc;padding:8px;border-radius:8px;pointer-events:none}
+#directory{position:fixed;top:140px;right:10px;background:#142238ee;padding:10px;border-radius:9px;max-height:60vh;overflow:auto}
+a{display:block;color:#9effe6;padding:7px}
+</style>
+
+<canvas id="c"></canvas>
+<header>
+<strong>MALLVERSE 3D</strong>
+<button onclick="mode=0">Bird's Eye</button>
+<button onclick="mode=1">Walk</button>
+<button onclick="level(0)">L1</button>
+<button onclick="level(1)">L2</button>
+<button onclick="directory.hidden=!directory.hidden">Stores</button>
+</header>
+
+<div id="status"></div>
+<div id="directory" hidden></div>
+
+<footer>
+<button data-k="a">◀</button>
+<button data-k="w">▲</button>
+<button data-k="s">▼</button>
+<button data-k="d">▶</button>
+<button data-k="q">↶</button>
+<button data-k="e">↷</button>
+<span>WASD · drag to look · tap a shop</span>
+</footer>
+
+<script>
+const c=document.querySelector('canvas'),
+g=c.getContext('2d'),
+statusBox=document.querySelector('#status'),
+directory=document.querySelector('#directory');
+
+const data=[[
+['ADIDAS','https://www.adidas.sa/en','#252b38',-10,8],
+['CENTREPOINT','https://www.centrepointstores.com/sa/en/','#27638c',-10,1],
+['JARIR','https://www.jarir.com/sa-en/','#b32639',-10,-6],
+['EYEWA','https://eyewa.com/sa-en/','#7651b5',10,8],
+['APPLE','https://www.apple.com/sa-en/store','#708398',10,1],
+['ZARA','https://www.zara.com/sa/en/','#313640',10,-6],
+['PANDA','https://panda.sa/en','#278453',0,-13]
+],[
+['ALBAIK','https://albaik.com/','#ba343a',-10,5],
+["McDONALD'S",'https://www.mcdonalds.com/sa/en-sa/jeddah.html','#d44a39',-10,-3],
+['STEAK HOUSE','https://www.steakhouse.com.sa/','#86583e',10,5],
+['PIATTO','https://www.piatto.com.sa/','#397c5e',10,-3],
+['ROBLOX ARCADE','https://www.roblox.com/','#6549bc',0,-12]
+]];
+
+let f=0,mode=0,x=0,z=13,a=0,W,H,cam,F,R,U,S,faces=[],labels=[],hits=[],blocks=[],keys=new Set(),drag;
+
+const v=(x,y,z)=>[x,y,z],
+dot=(p,q)=>p.reduce((s,t,i)=>s+t*q[i],0),
+sub=(p,q)=>p.map((t,i)=>t-q[i]),
+cross=(p,q)=>[
+p[1]*q[2]-p[2]*q[1],
+p[2]*q[0]-p[0]*q[2],
+p[0]*q[1]-p[1]*q[0]
+],
+unit=p=>p.map(t=>t/(Math.hypot(...p)||1));
+
+function quad(p,col,act){
+faces.push({p,col,act})
+}
+
+function box(x,y,z,w,h,d,col,act){
+let p=[
+v(x-w/2,y,z-d/2),
+v(x+w/2,y,z-d/2),
+v(x+w/2,y,z+d/2),
+v(x-w/2,y,z+d/2)
+];
+p.push(...p.map(t=>v(t[0],y+h,t[2])));
+[[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]
+.forEach(q=>quad(q.map(j=>p[j]),col,act))
+}
+
+function label(x,y,z,t,act,top){
+labels.push({p:v(x,y,z),t,act,top})
+}
+
+function level(n){
+f=n;x=0;z=13;a=0;
+faces=[];labels=[];blocks=[];
+
+for(let i=-14;i<14;i+=2)
+for(let j=-17;j<17;j+=2)
+quad([
+v(i,0,j),v(i+2,0,j),
+v(i+2,0,j+2),v(i,0,j+2)
+],(i+j)%4===1?'#c1d1d5':'#e1e7e7');
+
+for(let [name,url,col,X,Z] of data[f]){
+let w=X?7:12,d=X?5.8:6;
+let act=()=>window.open(url,'_blank','noopener');
+box(X,.03,Z,w,3,d,col,act);
+blocks.push([X,Z,w,d]);
+let dx=X?X-Math.sign(X)*(w/2+.05):X;
+let dz=X?Z:Z+d/2+.05;
+box(dx,.05,dz,X?.1:4,2.1,X?4:.1,'#83bccd',act);
+label(dx,2.65,dz,name,act,0);
+label(X,3.25,Z,name,act,1)
+}
+
+for(let [X,t] of [[-2.5,'STAIRS'],[2.5,'LIFT']]){
+let act=()=>level(1-f);
+if(X<0){
+for(let j=0;j<7;j++)
+box(X,0,2-j*.4,1.7,.15+j*.15,.4,'#58758c',act)
+}else{
+box(X,0,1,2,2.6,2,'#789aac',act)
+}
+blocks.push([X,1,2,3]);
+label(X,2.8,1,t,act,0);
+label(X,2.9,1,t,act,1)
+}
+
+if(!f){
+box(-4.5,0,13,2,1,1.4,'#486579');
+label(-4.5,1.6,13,'SECURITY',null,0);
+label(-4.5,1.6,13,'SECURITY',null,1)
+}else{
+for(let X of [-4,4])
+for(let Z of [7,11]){
+box(X,.6,Z,1.4,.15,1.4,'#d49e63');
+box(X,0,Z,.3,.6,.3,'#72818c')
+}
+for(let X of [-3,0,3]){
+box(X,0,-7,1,1.5,.7,'#e25bc9',
+()=>window.open(data[1][4][1],'_blank','noopener'));
+box(X,.7,-6.6,.8,.6,.08,'#283e63')
+}
+}
+
+statusBox.textContent=f?
+'LEVEL 2 · FOOD & FUN':'LEVEL 1 · SHOPPING';
+
+directory.innerHTML=data[f].map(s=>
+`<a href="${s[1]}" target="_blank" rel="noopener">${s[0]} ↗</a>`
+).join('');
+}
+
+function view(p){
+let q=sub(p,cam);
+return [dot(q,R),dot(q,U),dot(q,F)]
+}
+
+function project(p){
+return [W/2+p[0]*S/p[2],H/2-p[1]*S/p[2]]
+}
+
+function clip(p){
+let o=[];
+for(let i=0;i<p.length;i++){
+let A=p[i],B=p[(i+1)%p.length];
+let u=A[2]>.12,w=B[2]>.12;
+if(u)o.push(A);
+if(u!==w){
+let t=(.12-A[2])/(B[2]-A[2]);
+o.push(A.map((q,j)=>q+t*(B[j]-q)))
+}
+}
+return o
+}
+
+function draw(){
+W=innerWidth;H=innerHeight;
+if(c.width!==W||c.height!==H){
+c.width=W;c.height=H
+}
+cam=mode?v(x,1.65,z):v(0,43,28);
+F=mode?v(Math.sin(a),0,-Math.cos(a)):
+unit(sub(v(0,0,0),cam));
+R=unit(cross(F,v(0,1,0)));
+U=cross(R,F);
+S=mode?Math.min(W,H)*.9:
+Math.min(W/39,H/48)*51;
+
+g.fillStyle='#93aab9';
+g.fillRect(0,0,W,H);
+hits=[];
+
+let ps=faces.map(o=>({...o,p:clip(o.p.map(view))}))
+.filter(o=>o.p.length>=3)
+.sort((a,b)=>
+b.p.reduce((s,t)=>s+t[2],0)/b.p.length-
+a.p.reduce((s,t)=>s+t[2],0)/a.p.length);
+
+for(let o of ps){
+let p=o.p.map(project);
+g.beginPath();
+p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));
+g.closePath();
+g.fillStyle=o.col;
+g.fill();
+g.strokeStyle='#17283b30';
+g.stroke();
+hits.push({p,act:o.act})
+}
+
+for(let l of labels){
+if(l.top!==1-mode)continue;
+let q=view(l.p);
+if(q[2]<.2)continue;
+let [X,Y]=project(q);
+g.font='bold 12px Arial';
+let w=g.measureText(l.t).width+14;
+g.fillStyle='#142238';
+g.fillRect(X-w/2,Y-12,w,24);
+g.fillStyle='#fff';
+g.textAlign='center';
+g.fillText(l.t,X,Y+4);
+if(l.act)hits.push({
+p:[[X-w/2,Y-12],[X+w/2,Y-12],
+[X+w/2,Y+12],[X-w/2,Y+12]],
+act:l.act
+})
+}
+}
+
+function free(X,Z){
+return Math.abs(X)<13.6&&Math.abs(Z)<16.5
+&&!blocks.some(b=>Math.abs(X-b[0])<b[2]/2+.2
+&&Math.abs(Z-b[1])<b[3]/2+.2)
+}
+
+function tick(){
+if(mode){
+if(keys.has('q'))a-=.035;
+if(keys.has('e'))a+=.035;
+let F=(keys.has('w')?1:0)-(keys.has('s')?1:0);
+let R=(keys.has('d')?1:0)-(keys.has('a')?1:0);
+let dx=.09*(Math.sin(a)*F+Math.cos(a)*R);
+let dz=.09*(-Math.cos(a)*F+Math.sin(a)*R);
+if(free(x+dx,z))x+=dx;
+if(free(x,z+dz))z+=dz
+}
+draw();
+requestAnimationFrame(tick)
+}
+
+function inside(p,x,y){
+let yes=false;
+for(let i=0,j=p.length-1;i<p.length;j=i++)
+if((p[i][1]>y)!=(p[j][1]>y)
+&&x<(p[j][0]-p[i][0])*(y-p[i][1])/
+(p[j][1]-p[i][1])+p[i][0])
+yes=!yes;
+return yes
+}
+
+onkeydown=e=>{
+if('wasdqe'.includes(e.key.toLowerCase())
+&&e.key.length===1){
+keys.add(e.key.toLowerCase());
+mode=1
+}
+};
+
+onkeyup=e=>keys.delete(e.key.toLowerCase());
+onblur=()=>keys.clear();
+
+document.querySelectorAll('[data-k]').forEach(b=>{
+b.onpointerdown=e=>{
+b.setPointerCapture(e.pointerId);
+keys.add(b.dataset.k);
+mode=1
+};
+b.onpointerup=b.onpointercancel=
+()=>keys.delete(b.dataset.k)
+});
+
+c.onpointerdown=e=>{
+drag=[e.clientX,e.clientY,0];
+c.setPointerCapture(e.pointerId)
+};
+
+c.onpointermove=e=>{
+if(drag&&mode){
+let d=e.clientX-drag[0];
+a+=d*.006;
+drag[2]+=Math.abs(d)+Math.abs(e.clientY-drag[1]);
+drag[0]=e.clientX;
+drag[1]=e.clientY
+}
+};
+
+c.onpointerup=e=>{
+if(drag&&drag[2]<8){
+let h=hits.slice().reverse()
+.find(h=>inside(h.p,e.clientX,e.clientY));
+if(h&&h.act)h.act()
+}
+drag=null
+};
+
+c.onpointercancel=()=>drag=null;
+
+level(0);
+tick();
+</script>
+</html>
